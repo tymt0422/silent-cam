@@ -40,10 +40,24 @@
     text-align: center; line-height: 1.7; font-size: 15px; color: #ddd; }
   #msg button { margin-top: 14px; font-size: 17px; padding: 12px 22px; border-radius: 24px; border: 0;
     background: #ffd60a; color: #000; font-weight: 700; }
-  #zoomBar { position: absolute; bottom: 12px; left: 0; right: 0; display: none; justify-content: center; gap: 8px; }
-  #zoomBar button { width: 44px; height: 44px; border-radius: 50%; border: 0;
-    background: rgba(0,0,0,.5); color: #fff; font-size: 13px; font-weight: 700; }
-  #zoomBar button.on { color: #ffd60a; }
+  #view { touch-action: none; }
+  #zoomWrap { position: absolute; bottom: 0; left: 0; right: 0; height: 84px; display: none; touch-action: none; }
+  #zoomBar { position: absolute; bottom: 14px; left: 0; right: 0; display: flex; justify-content: center; gap: 8px;
+    transition: opacity .2s; }
+  #zoomBar button { min-width: 40px; height: 40px; padding: 0 6px; border-radius: 20px; border: 0;
+    background: rgba(0,0,0,.45); color: #fff; font-size: 12px; font-weight: 700; }
+  #zoomBar button.on { color: #ffd60a; font-size: 13px; min-width: 48px; height: 48px; border-radius: 24px; margin-top: -4px; }
+  #dial { position: absolute; bottom: 6px; left: 0; right: 0; height: 74px; opacity: 0; pointer-events: none;
+    transition: opacity .2s; background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0)); }
+  #dialVal { text-align: center; color: #ffd60a; font-size: 17px; font-weight: 700; margin-top: 6px; }
+  #ruler { position: absolute; left: 0; right: 0; bottom: 10px; height: 22px;
+    background-image: repeating-linear-gradient(to right, rgba(255,255,255,.75) 0 1px, transparent 1px 8px);
+    background-size: 100% 12px; background-repeat: repeat-x; background-position-y: bottom;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent);
+            mask-image: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent); }
+  #ruler::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 2px; height: 22px; margin-left: -1px; background: #ffd60a; }
+  #zoomWrap.dial #zoomBar { opacity: 0; pointer-events: none; }
+  #zoomWrap.dial #dial { opacity: 1; }
   #toast { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.7);
     padding: 8px 14px; border-radius: 16px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
   #toast.show { opacity: 1; }
@@ -96,7 +110,10 @@
     <div id="grid"></div>
     <div id="flash"></div>
     <div id="count"></div>
-    <div id="zoomBar"></div>
+    <div id="zoomWrap">
+      <div id="zoomBar"></div>
+      <div id="dial"><div id="dialVal">1×</div><div id="ruler"></div></div>
+    </div>
     <div id="toast"></div>
     <div id="msg">
       <b style="font-size:20px;color:#fff">サイレントカメラ</b><br>
@@ -155,15 +172,28 @@ async function startCamera() {
     $('msg').innerHTML = 'このページではカメラが使えません。<br>https:// のアドレスでSafariから開いてください。';
     return;
   }
+  // 外カメラ：レンズ自動切替カメラ（トリプル/デュアル広角）があればそれを使う。
+  // 無ければ「超広角」と「広角」を別々に開いて切り替える
+  const back = facing === 'environment';
+  const lensId = !back ? null
+    : camMode === 'virtual' ? multiId
+    : camMode === 'split' ? (lens === 'ultra' ? ultraId : wideId) : null;
+  const pick = lensId ? { deviceId: { exact: lensId } } : { facingMode: facing };
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: facing, width: { ideal: 4032 }, height: { ideal: 3024 } }
+      video: { ...pick, width: { ideal: 4032 }, height: { ideal: 3024 } }
     });
   } catch (e) {
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: pick });
     } catch (e2) {
+      if (lensId) {   // レンズ指定で失敗したら一段ずつ簡単な方式に戻す
+        if (camMode === 'virtual') camMode = ultraId && wideId ? 'split' : 'single';
+        else camMode = 'single';
+        lens = 'wide'; curZoom = 1;
+        return startCamera();
+      }
       $('msg').innerHTML = 'カメラを起動できませんでした。<br>設定 → Safari → カメラ を「許可」にしてください。<br><button id="bStart2">もう一度</button>';
       $('bStart2').onclick = startCamera;
       return;
@@ -175,26 +205,178 @@ async function startCamera() {
   await video.play().catch(() => {});
   $('msg').style.display = 'none';
   track = stream.getVideoTracks()[0];
+  const devId = track.getSettings ? track.getSettings().deviceId : null;
+  if (back && !lensScanned) {
+    await scanLenses();
+    if (multiId) camMode = 'virtual';
+    else if (ultraId && wideId) camMode = 'split';
+    const want = camMode === 'virtual' ? multiId : camMode === 'split' ? wideId : null;
+    if (want && devId !== want) return startCamera();
+  }
+  if (back && camMode === 'virtual') {
+    // ズームで超広角(0.5×)〜望遠まで行けるか確認。行けなければ別方式へ
+    const c = track.getCapabilities ? track.getCapabilities() : {};
+    if (!c.zoom || c.zoom.max < 2.5) {
+      camMode = ultraId && wideId ? 'split' : 'single'; lens = 'wide';
+      return startCamera();
+    }
+  }
   setupZoom();
 }
 
+// ---- レンズ・ズーム ----
+// 表示上の倍率（0.5×, 1×, 2.7× …）で扱う
+let camMode = 'single', lens = 'wide', curZoom = 1;
+let multiId = null, ultraId = null, wideId = null, lensScanned = false;
+let zMin = 1, zMax = 1, zBase = 1, switching = false;
+const PRESETS = [0.5, 1, 2, 4, 8];
+
+// カメラ許可の後でないとレンズ名が読めないので、初回起動後に調べる
+async function scanLenses() {
+  lensScanned = true;
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const lab = d => d.label.trim();
+    // 超広角を含む「トリプル」「デュアル広角」はズームでレンズが自動で切り替わる
+    const m = devs.find(d => /トリプル|triple/i.test(lab(d))) || devs.find(d => /デュアル広角|dual wide/i.test(lab(d)));
+    if (m) multiId = m.deviceId;
+    const u = devs.find(d => /超広角|ultra ?wide/i.test(lab(d)));
+    const w = devs.find(d => /^(背面カメラ|back camera)$/i.test(lab(d)));
+    if (u && w) { ultraId = u.deviceId; wideId = w.deviceId; }
+  } catch (e) { console.error(e); }
+}
+
+const capsNow = () => (track && track.getCapabilities ? track.getCapabilities() : {});
+
 function setupZoom() {
-  const bar = $('zoomBar'); bar.innerHTML = ''; bar.style.display = 'none';
-  const caps = track && track.getCapabilities ? track.getCapabilities() : {};
-  if (!caps.zoom) return;
-  const opts = [1, 2, 3, 5].filter(z => z >= caps.zoom.min && z <= caps.zoom.max);
-  if (opts.length < 2) return;
-  opts.forEach((z, i) => {
+  const c = capsNow(), z = c.zoom;
+  const back = facing === 'environment';
+  if (back && camMode === 'virtual') { zBase = 2; zMin = z.min / 2; zMax = z.max / 2; }
+  else if (back && camMode === 'split') {
+    zBase = 1; zMin = 0.5;
+    if (lens === 'wide') zMax = z ? z.max : 1;
+    else zMax = Math.max(zMax, 1);
+  } else { zBase = 1; zMin = z ? z.min : 1; zMax = z ? z.max : 1; }
+  if (!back) curZoom = 1;
+  curZoom = Math.min(Math.max(curZoom, zMin), zMax);
+  buildZoomBar();
+  pushZoom();
+}
+
+function buildZoomBar() {
+  const bar = $('zoomBar'); bar.innerHTML = '';
+  const opts = PRESETS.filter(p => p >= zMin - 0.01 && p <= zMax + 0.01);
+  if (zMax - zMin < 0.2 || opts.length < 1) { $('zoomWrap').style.display = 'none'; return; }
+  opts.forEach(p => {
     const b = document.createElement('button');
-    b.textContent = z + '×'; if (i === 0) b.classList.add('on');
-    b.onclick = async () => {
-      try { await track.applyConstraints({ advanced: [{ zoom: z }] }); } catch (e) {}
-      bar.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on');
-    };
+    b.dataset.z = p;
+    b.onclick = () => { if (dragMoved) return; animateZoom(p); };
     bar.appendChild(b);
   });
-  bar.style.display = 'flex';
+  $('zoomWrap').style.display = 'block';
+  updateZoomUI();
 }
+
+const fmtZ = z => z < 1 ? '.' + Math.round(z * 10) : z < 10 ? String(Math.round(z * 10) / 10) : String(Math.round(z));
+
+function updateZoomUI() {
+  const btns = [...$('zoomBar').children];
+  let act = null;
+  btns.forEach(b => { if (+b.dataset.z <= curZoom + 0.001) act = b; });
+  btns.forEach(b => {
+    const on = b === act;
+    b.classList.toggle('on', on);
+    b.textContent = (on ? fmtZ(curZoom) : fmtZ(+b.dataset.z)) + (on ? '×' : '');
+  });
+  $('dialVal').textContent = fmtZ(curZoom) + '×';
+  $('ruler').style.backgroundPositionX = (-Math.log(curZoom) * DIAL_K) + 'px';
+}
+
+// 倍率を変える（画面表示はすぐ、カメラへの指示は間引いて送る）
+function setZoom(z) {
+  curZoom = Math.min(Math.max(z, zMin), zMax);
+  updateZoomUI();
+  pushZoom();
+}
+
+let zBusy = false, zAgain = false;
+async function pushZoom() {
+  if (zBusy || switching) { zAgain = true; return; }
+  zBusy = true;
+  do {
+    zAgain = false;
+    const z = curZoom;
+    if (facing === 'environment' && camMode === 'split') {
+      const need = z < 1 ? 'ultra' : 'wide';
+      if (need !== lens) {      // 超広角⇔広角はカメラを開き直す
+        lens = need; switching = true;
+        await startCamera();
+        switching = false;
+        zAgain = true; continue; // 開き直したカメラで改めて倍率を合わせる
+      }
+    }
+    const c = capsNow();
+    if (c.zoom) {
+      let f = (camMode === 'split' && lens === 'ultra' && facing === 'environment') ? z / 0.5 : z * zBase;
+      f = Math.min(Math.max(f, c.zoom.min), c.zoom.max);
+      try { await track.applyConstraints({ advanced: [{ zoom: f }] }); } catch (e) {}
+    }
+  } while (zAgain);
+  zBusy = false;
+}
+
+// ボタンを押したときは、なめらかに目標の倍率へ
+function animateZoom(target) {
+  const from = curZoom, t0 = performance.now(), dur = 250;
+  const step = now => {
+    const t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
+    setZoom(Math.exp(Math.log(from) + (Math.log(target) - Math.log(from)) * e));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// ---- ダイヤル（ズームボタンを左右にドラッグ）とピンチ ----
+const DIAL_K = 70;          // 何pxで倍率が e 倍になるか
+let dragMoved = false, dialTimer = null;
+function showDial(on) {
+  clearTimeout(dialTimer);
+  if (on) $('zoomWrap').classList.add('dial');
+  else dialTimer = setTimeout(() => $('zoomWrap').classList.remove('dial'), 1200);
+}
+(() => {
+  const wrap = $('zoomWrap');
+  let x0 = 0, z0 = 1, down = false;
+  wrap.addEventListener('pointerdown', e => {
+    down = true; dragMoved = false; x0 = e.clientX; z0 = curZoom;
+  });
+  window.addEventListener('pointermove', e => {
+    if (!down) return;
+    const dx = e.clientX - x0;
+    if (!dragMoved && Math.abs(dx) > 6) { dragMoved = true; showDial(true); }
+    if (dragMoved) setZoom(z0 * Math.exp(-dx / DIAL_K));   // 左へ動かすと拡大（iPhoneと同じ向き）
+  });
+  const up = () => {
+    if (!down) return; down = false;
+    if (dragMoved) { showDial(false); setTimeout(() => dragMoved = false, 50); }
+  };
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+
+  // 2本指のピンチで拡大・縮小
+  const view = $('view');
+  let d0 = 0, pz0 = 1;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  view.addEventListener('touchstart', e => {
+    if (e.touches.length === 2 && $('zoomWrap').style.display !== 'none') { d0 = dist(e.touches); pz0 = curZoom; showDial(true); }
+  }, { passive: true });
+  view.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && d0) { e.preventDefault(); setZoom(pz0 * dist(e.touches) / d0); }
+  }, { passive: false });
+  view.addEventListener('touchend', e => {
+    if (d0 && e.touches.length < 2) { d0 = 0; showDial(false); }
+  });
+})();
 
 function stamp() {
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -536,7 +718,7 @@ $('oSave').onclick = async () => { if (oneP && await savePhotos([oneP])) toast('
 $('bStart').onclick = startCamera;
 $('shutter').onclick = shoot;
 $('thumb').onclick = openGallery;
-$('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); };
+$('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; lens = 'wide'; curZoom = 1; startCamera(); };
 $('bGrid').onclick = e => { $('grid').classList.toggle('show'); e.target.classList.toggle('on'); };
 $('bTimer').onclick = e => {
   timerSec = timerSec === 0 ? 3 : timerSec === 3 ? 10 : 0;
