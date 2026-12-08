@@ -110,7 +110,44 @@
   /* 1枚表示 */
   #one { position: fixed; inset: 0; background: #000; z-index: 20; display: none; flex-direction: column; }
   #one.show { display: flex; }
-  #one img, #one video { flex: 1; min-height: 0; object-fit: contain; width: 100%; }
+  /* 横向きでも、画面の角・ダイナミックアイランドに隠れないよう左右の余白を取る */
+  #oHead { position: relative; z-index: 3;
+    padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 14px) 8px calc(env(safe-area-inset-left) + 14px);
+    display: flex; justify-content: space-between; align-items: center; }
+  #gHead, #gFoot, #oFoot { padding-left: calc(env(safe-area-inset-left) + 14px) !important; padding-right: calc(env(safe-area-inset-right) + 14px) !important; }
+  #oPrev { left: calc(env(safe-area-inset-left) + 6px) !important; } #oNext { right: calc(env(safe-area-inset-right) + 6px) !important; }
+  /* 動画の再生バー（iPhone標準の全画面プレーヤーに切り替わらないよう自前で用意） */
+  #vBar { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; display: none; align-items: center; gap: 10px;
+    padding: 10px calc(env(safe-area-inset-right) + 14px) 10px calc(env(safe-area-inset-left) + 14px);
+    background: linear-gradient(to top, rgba(0,0,0,.7), rgba(0,0,0,0)); font-size: 13px; font-variant-numeric: tabular-nums; }
+  #vBar.show { display: flex; }
+  #vPlay { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.2); color: #fff; font-size: 18px; flex: none; }
+  #vSeek { flex: 1; accent-color: #ffd60a; height: 30px; }
+  #oHead b { font-size: 15px; font-variant-numeric: tabular-nums; }
+  #oSel.on { background: #0a84ff; }
+  #oStage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+  #oStage img, #oStage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+    transform-origin: 0 0; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .oNav { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 64px; border: 0; border-radius: 10px;
+    background: rgba(0,0,0,.35); color: #fff; font-size: 34px; line-height: 1; }
+  #oPrev { left: 6px; } #oNext { right: 6px; }
+  .oNav:disabled { opacity: 0; pointer-events: none; }
+  #oFoot { padding: 10px 14px calc(env(safe-area-inset-bottom) + 12px); display: flex; }
+  #oFoot button { flex: 1; padding: 14px 6px; border-radius: 12px; border: 0; font-size: 15px; font-weight: 600; }
+  #info { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; }
+  #info.show { display: flex; }
+  #infoBox { background: #1c1c1e; border-radius: 16px; padding: 16px; width: min(92vw, 420px); max-height: 90vh; overflow: auto; }
+  #infoBox b { font-size: 16px; }
+  #infoText { font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; color: #ddd;
+    background: #000; border-radius: 8px; padding: 10px; margin: 10px 0; -webkit-user-select: text; user-select: text; }
+  .infoLbl { font-size: 13px; color: #aaa; margin: 4px 0 8px; }
+  #infoFix { display: flex; gap: 6px; }
+  #infoFix button { flex: 1; padding: 10px 4px; border-radius: 10px; border: 0; background: #3a3a3c; color: #fff; font-size: 12px; }
+  #infoFix button.on { background: #0a84ff; }
+  #infoClose { margin-top: 12px; width: 100%; padding: 12px; border-radius: 10px; border: 0; background: #ffd60a; color: #000; font-weight: 700; font-size: 15px; }
+  #gHint { text-align: center; font-size: 12px; color: #8e8e93; padding: 0 0 8px; }
+  #gList div { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: transform .15s; }
+  #gList div.press { transform: scale(.93); }
 
   /* ---- 横向き：映像を全画面にして、ボタンを上に重ねる ---- */
   @media (orientation: landscape) and (max-height: 600px) {
@@ -124,6 +161,11 @@
     #top { position: fixed; z-index: 5; top: 0; bottom: 0; left: calc(env(safe-area-inset-left) + 10px);
       padding: 0; flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: flex-start; gap: 8px; }
     .chip { background: rgba(0,0,0,.5); }
+    #oHead .chip, #gHead .chip { background: rgba(255,255,255,.18); }
+    #oHead #oSel.on { background: #0a84ff; }
+    #oHead { padding-top: 6px; padding-bottom: 6px; }
+    #oFoot { padding-top: 6px; padding-bottom: calc(env(safe-area-inset-bottom) + 6px); }
+    #oFoot button { padding: 10px 6px; }
     /* 右側：上から切替・シャッター・一覧 */
     #bottom { position: fixed; z-index: 5; top: 0; bottom: 0; right: calc(env(safe-area-inset-right) + 14px);
       padding: 0; flex-direction: column-reverse; justify-content: center; gap: 34px; }
@@ -186,6 +228,7 @@
     <b id="gTitle">写真</b>
     <button class="chip" id="gSelAll">全選択</button>
   </div>
+  <div id="gHint">タップで選択 ・ 長押しで拡大</div>
   <div id="gList"></div>
   <div id="gFoot">
     <button class="bSave" id="gSave">写真に保存</button>
@@ -194,12 +237,40 @@
 </div>
 
 <div id="one">
-  <div id="gHead" style="display:flex;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 8px) 14px 8px">
+  <div id="oHead">
     <button class="chip" id="oClose">← 戻る</button>
-    <button class="chip" id="oSave">写真に保存</button>
+    <b id="oCount">1 / 1</b>
+    <button class="chip" id="oSel">選択</button>
   </div>
-  <img id="oImg" alt="">
-  <video id="oVid" controls playsinline style="display:none"></video>
+  <div id="oStage">
+    <img id="oImg" alt="">
+    <video id="oVid" playsinline webkit-playsinline disablepictureinpicture style="display:none"></video>
+    <div id="vBar">
+      <button id="vPlay" aria-label="再生">▶</button>
+      <span id="vCur">0:00</span>
+      <input id="vSeek" type="range" min="0" max="1000" value="0">
+      <span id="vDur">0:00</span>
+    </div>
+    <button class="oNav" id="oPrev" aria-label="前へ">‹</button>
+    <button class="oNav" id="oNext" aria-label="次へ">›</button>
+  </div>
+  <div id="oFoot">
+    <button class="bSave" id="oSave">この1件を保存</button>
+  </div>
+</div>
+
+<div id="info">
+  <div id="infoBox">
+    <b>カメラ情報</b>
+    <pre id="infoText"></pre>
+    <div class="infoLbl">倍率の補正（純正カメラと倍率が合わないとき）</div>
+    <div id="infoFix">
+      <button data-fix="auto">自動</button>
+      <button data-fix="2">広く写る→狭める</button>
+      <button data-fix="1">狭く写る→広げる</button>
+    </div>
+    <button id="infoClose">閉じる</button>
+  </div>
 </div>
 
 <canvas id="cv" style="display:none"></canvas>
@@ -270,7 +341,7 @@ async function startCamera() {
   if (back && camMode === 'virtual') {
     // ズームで超広角(0.5×)〜望遠まで行けるか確認。行けなければ別方式へ
     const c = track.getCapabilities ? track.getCapabilities() : {};
-    if (!c.zoom || c.zoom.max < 2.5) {
+    if (!c.zoom || c.zoom.max / zoomBaseFor(c) < 1.5) {
       camMode = ultraId && wideId ? 'split' : 'single'; lens = 'wide';
       return startCamera();
     }
@@ -302,14 +373,28 @@ async function scanLenses() {
 
 const capsNow = () => (track && track.getCapabilities ? track.getCapabilities() : {});
 
+// 表示倍率 → カメラに送るズーム値 の倍数を決める。
+//  ・Safariが既に「1 = 広角」に揃えている（最小が0.5など1未満）→ そのまま（1倍）
+//  ・揃えていない複数レンズのカメラ（最小1 = 超広角）→ 2倍して送る
+//  ・手動補正（カメラ情報の画面で設定）があればそれを優先
+const ZFIX_KEY = 'silentcam_zfix';
+function zoomBaseFor(c) {
+  const fix = localStorage.getItem(ZFIX_KEY);
+  if (fix === '1' || fix === '2') return +fix;
+  if (!c.zoom) return 1;
+  if (c.zoom.min < 0.99) return 1;
+  return /トリプル|triple|デュアル広角|dual wide/i.test((track && track.label) || '') ? 2 : 1;
+}
+
 function setupZoom() {
   const c = capsNow(), z = c.zoom;
   const back = facing === 'environment';
-  if (back && camMode === 'virtual') { zBase = 2; zMin = z.min / 2; zMax = z.max / 2; }
-  else if (back && camMode === 'split') {
+  if (back && camMode === 'split') {
     zBase = 1; zMin = 0.5;
     if (lens === 'wide') zMax = z ? z.max : 1;
     else zMax = Math.max(zMax, 1);
+  } else if (back && z) {
+    zBase = zoomBaseFor(c); zMin = z.min / zBase; zMax = z.max / zBase;
   } else { zBase = 1; zMin = z ? z.min : 1; zMax = z ? z.max : 1; }
   if (!back) curZoom = 1;
   curZoom = Math.min(Math.max(curZoom, zMin), zMax);
@@ -358,6 +443,20 @@ function setZoom(z) {
   pushZoom();
 }
 
+// ズーム値を送り、本当に反映されたか読み戻して確かめる（だめなら別の書き方で再送）
+let zLastSent = null, zLastRead = null, zLastErr = '';
+async function applyZoomValue(f) {
+  zLastSent = f; zLastErr = '';
+  const read = () => { try { const s = track.getSettings(); return typeof s.zoom === 'number' ? s.zoom : null; } catch (e) { return null; } };
+  const ok = () => { const r = read(); zLastRead = r; return r === null || Math.abs(r - f) / f < 0.05; };
+  try { await track.applyConstraints({ advanced: [{ zoom: f }] }); } catch (e) { zLastErr = e.name || String(e); }
+  if (ok()) return;
+  try { await track.applyConstraints({ zoom: f }); } catch (e) { zLastErr += ' / ' + (e.name || String(e)); }
+  if (ok()) return;
+  try { await track.applyConstraints({ zoom: { exact: f } }); } catch (e) { zLastErr += ' / ' + (e.name || String(e)); }
+  ok();
+}
+
 let zBusy = false, zAgain = false;
 async function pushZoom() {
   if (zBusy || switching) { zAgain = true; return; }
@@ -378,7 +477,7 @@ async function pushZoom() {
     if (c.zoom) {
       let f = (camMode === 'split' && lens === 'ultra' && facing === 'environment') ? z / 0.5 : z * zBase;
       f = Math.min(Math.max(f, c.zoom.min), c.zoom.max);
-      try { await track.applyConstraints({ advanced: [{ zoom: f }] }); } catch (e) {}
+      await applyZoomValue(f);
     }
   } while (zAgain);
   zBusy = false;
@@ -395,6 +494,32 @@ function animateZoom(target) {
   requestAnimationFrame(step);
 }
 
+// ---- カメラ情報（倍率が合わないときの確認・補正用） ----
+async function showInfo() {
+  const c = capsNow(), s = track && track.getSettings ? track.getSettings() : {};
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput').map(d => d.label || '(名前なし)'); } catch (e) {}
+  const fix = localStorage.getItem(ZFIX_KEY) || 'auto';
+  $('infoText').textContent = [
+    `使用中: ${track ? track.label : '-'}`,
+    `方式: ${camMode} / レンズ: ${lens}`,
+    `ズーム範囲: ${c.zoom ? c.zoom.min + '〜' + c.zoom.max : 'なし'}`,
+    `換算: 表示 × ${zBase}（補正: ${fix}）`,
+    `表示倍率: ${curZoom.toFixed(2)}× → 送信 ${zLastSent == null ? '-' : (+zLastSent).toFixed(2)} / 実際 ${zLastRead == null ? '-' : (+zLastRead).toFixed(2)}`,
+    zLastErr ? `エラー: ${zLastErr}` : '',
+    `映像: ${video.videoWidth}×${video.videoHeight}`,
+    `カメラ一覧: ${devs.join(' / ')}`
+  ].filter(Boolean).join('\n');
+  [...$('infoFix').children].forEach(b => b.classList.toggle('on', b.dataset.fix === fix));
+  $('info').classList.add('show');
+}
+$('infoClose').onclick = () => $('info').classList.remove('show');
+[...$('infoFix').children].forEach(b => b.onclick = () => {
+  if (b.dataset.fix === 'auto') localStorage.removeItem(ZFIX_KEY); else localStorage.setItem(ZFIX_KEY, b.dataset.fix);
+  setupZoom();      // 新しい換算で倍率を合わせ直す
+  showInfo();
+});
+
 // ---- ダイヤル（ズームボタンを左右にドラッグ）とピンチ ----
 const DIAL_K = 70;          // 何pxで倍率が e 倍になるか
 let dragMoved = false, dialTimer = null;
@@ -406,16 +531,21 @@ function showDial(on) {
 (() => {
   const wrap = $('zoomWrap');
   let x0 = 0, z0 = 1, down = false;
+  let infoT = null;
   wrap.addEventListener('pointerdown', e => {
     down = true; dragMoved = false; x0 = e.clientX; z0 = curZoom;
+    // ズームボタンを動かさずに長押し（1秒）→ カメラ情報
+    clearTimeout(infoT);
+    infoT = setTimeout(() => { if (down && !dragMoved) { down = false; dragMoved = true; setTimeout(() => dragMoved = false, 300); showInfo(); } }, 1000);
   });
   window.addEventListener('pointermove', e => {
     if (!down) return;
     const dx = e.clientX - x0;
-    if (!dragMoved && Math.abs(dx) > 6) { dragMoved = true; showDial(true); }
+    if (!dragMoved && Math.abs(dx) > 6) { dragMoved = true; clearTimeout(infoT); showDial(true); }
     if (dragMoved) setZoom(z0 * Math.exp(-dx / DIAL_K));   // 左へ動かすと拡大（iPhoneと同じ向き）
   });
   const up = () => {
+    clearTimeout(infoT);
     if (!down) return; down = false;
     if (dragMoved) { showDial(false); setTimeout(() => dragMoved = false, 50); }
   };
@@ -827,11 +957,20 @@ function renderGallery() {
     d.style.backgroundImage = `url(${p.thumb || p.url})`;
     if (p.video) d.innerHTML = `<em>▶ ${fmtDur(p.dur || 0)}</em>`;
     if (selected.has(p)) d.classList.add('sel');
-    let pressT, long = false;
-    d.addEventListener('touchstart', () => { long = false; pressT = setTimeout(() => { long = true; showOne(p); }, 450); }, { passive: true });
-    d.addEventListener('touchend', () => clearTimeout(pressT));
-    d.addEventListener('touchmove', () => clearTimeout(pressT), { passive: true });
-    d.onclick = () => { if (long) return; selected.has(p) ? selected.delete(p) : selected.add(p); renderGallery(); };
+    // 長押しで拡大（指が少し動いても取り消さない。スクロールしたときだけ取り消す）
+    let pressT = null, long = false, sx = 0, sy = 0;
+    const cancel = () => { clearTimeout(pressT); pressT = null; d.classList.remove('press'); };
+    d.addEventListener('pointerdown', e => {
+      long = false; sx = e.clientX; sy = e.clientY;
+      d.classList.add('press');
+      pressT = setTimeout(() => { long = true; d.classList.remove('press'); showOne(p); }, 400);
+    });
+    d.addEventListener('pointermove', e => { if (pressT && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) cancel(); });
+    d.addEventListener('pointerup', cancel);
+    d.addEventListener('pointercancel', cancel);
+    d.addEventListener('pointerleave', cancel);
+    d.addEventListener('contextmenu', e => e.preventDefault());
+    d.onclick = () => { if (long) { long = false; return; } selected.has(p) ? selected.delete(p) : selected.add(p); renderGallery(); };
     g.appendChild(d);
   });
   const n = selected.size;
@@ -856,16 +995,143 @@ $('gDel').onclick = () => {
   renderGallery(); updateThumb();
 };
 
-let oneP = null;
+// ---- 拡大表示（左右スワイプで前後、ピンチ・ダブルタップで拡大、選択もできる） ----
+let oneP = null, oList = [], oIdx = 0;
+let zs = 1, zx = 0, zy = 0;   // 拡大率と位置
 function showOne(p) {
-  oneP = p;
-  const v = $('oVid'), i = $('oImg');
-  if (p.video) { i.style.display = 'none'; v.style.display = 'block'; v.src = p.url; }
-  else { v.pause(); v.removeAttribute('src'); v.style.display = 'none'; i.style.display = 'block'; i.src = p.url; }
+  oList = photos.slice().reverse();          // 一覧と同じ並び（新しい順）
+  oIdx = Math.max(0, oList.indexOf(p));
+  renderOne();
   $('one').classList.add('show');
 }
-$('oClose').onclick = () => { $('oVid').pause(); $('one').classList.remove('show'); };
+function renderOne() {
+  const p = oList[oIdx]; if (!p) return;
+  oneP = p;
+  const v = $('oVid'), i = $('oImg');
+  setZ(1, 0, 0);
+  if (p.video) { i.style.display = 'none'; v.style.display = 'block'; v.src = p.url; v.load(); }
+  else { v.pause(); v.removeAttribute('src'); v.style.display = 'none'; i.style.display = 'block'; i.src = p.url; }
+  $('vBar').classList.toggle('show', !!p.video);
+  vSync();
+  $('oCount').textContent = `${oIdx + 1} / ${oList.length}`;
+  const sel = selected.has(p);
+  $('oSel').textContent = sel ? '✓ 選択中' : '選択';
+  $('oSel').classList.toggle('on', sel);
+  $('oPrev').disabled = oIdx === 0;
+  $('oNext').disabled = oIdx === oList.length - 1;
+}
+function goOne(d) {
+  const n = oIdx + d;
+  if (n < 0 || n >= oList.length) return;
+  oIdx = n; renderOne();
+}
+function setZ(s, x, y) {
+  const st = $('oStage'), W = st.clientWidth, H = st.clientHeight;
+  zs = Math.min(Math.max(s, 1), 6);
+  if (zs === 1) { x = 0; y = 0; }
+  else {   // 画像が画面の外へ行きすぎないように
+    x = Math.min(0, Math.max(W - W * zs, x));
+    y = Math.min(0, Math.max(H - H * zs, y));
+  }
+  zx = x; zy = y;
+  $('oImg').style.transform = `translate(${zx}px, ${zy}px) scale(${zs})`;
+}
+$('oClose').onclick = () => { $('oVid').pause(); $('one').classList.remove('show'); renderGallery(); };
 $('oSave').onclick = async () => { if (oneP && await savePhotos([oneP])) toast('保存しました'); };
+$('oSel').onclick = () => {
+  if (!oneP) return;
+  selected.has(oneP) ? selected.delete(oneP) : selected.add(oneP);
+  renderOne();
+};
+// ---- 動画の再生バー ----
+const oV = $('oVid');
+const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+let seeking = false;
+function vLen() {   // 録画した動画は長さが取れないことがあるので、撮影時の長さで補う
+  return isFinite(oV.duration) && oV.duration > 0 ? oV.duration : (oneP && oneP.dur) || 0;
+}
+function vSync() {
+  const d = vLen();
+  $('vPlay').textContent = oV.paused ? '▶' : '❚❚';
+  $('vCur').textContent = fmtT(oV.currentTime);
+  $('vDur').textContent = fmtT(d);
+  if (!seeking) $('vSeek').value = d ? Math.round(oV.currentTime / d * 1000) : 0;
+}
+const vToggle = () => { if (oV.paused) { if (oV.ended) oV.currentTime = 0; oV.play().catch(() => {}); } else oV.pause(); };
+['play', 'pause', 'timeupdate', 'loadedmetadata', 'durationchange', 'ended'].forEach(ev => oV.addEventListener(ev, vSync));
+$('vPlay').onclick = vToggle;
+oV.addEventListener('click', vToggle);   // 映像をタップしても再生・停止
+$('vSeek').addEventListener('input', () => {
+  seeking = true;
+  const t = $('vSeek').value / 1000 * vLen();
+  try { oV.currentTime = t; } catch (e) {}
+  $('vCur').textContent = fmtT(t);
+});
+$('vSeek').addEventListener('change', () => { seeking = false; });
+// 万一iPhoneの全画面プレーヤーに入っても、閉じたら元の画面に戻す
+oV.addEventListener('webkitendfullscreen', () => { oV.pause(); vSync(); });
+
+$('oPrev').onclick = () => goOne(-1);
+$('oNext').onclick = () => goOne(1);
+window.addEventListener('keydown', e => {
+  if (!$('one').classList.contains('show')) return;
+  if (e.key === 'ArrowLeft') goOne(-1);
+  if (e.key === 'ArrowRight') goOne(1);
+  if (e.key === 'Escape') $('oClose').click();
+});
+(() => {
+  const st = $('oStage');
+  let mode = null, x0 = 0, y0 = 0, zx0 = 0, zy0 = 0, s0 = 1, d0 = 0, ix = 0, iy = 0, lastTap = 0, moved = false;
+  const pt = t => { const r = st.getBoundingClientRect(); return [t.clientX - r.left, t.clientY - r.top]; };
+  st.addEventListener('touchstart', e => {
+    if (e.target.tagName === 'BUTTON' || e.target.closest('#vBar')) { mode = null; return; }
+    const img = !oneP || !oneP.video;
+    if (e.touches.length === 2 && img) {
+      const [ax, ay] = pt(e.touches[0]), [bx, by] = pt(e.touches[1]);
+      mode = 'pinch'; d0 = Math.hypot(ax - bx, ay - by); s0 = zs;
+      const mx = (ax + bx) / 2, my = (ay + by) / 2;
+      ix = (mx - zx) / zs; iy = (my - zy) / zs;   // 指の間にある画像上の点
+    } else if (e.touches.length === 1) {
+      [x0, y0] = pt(e.touches[0]); zx0 = zx; zy0 = zy; moved = false;
+      mode = zs > 1 && img ? 'pan' : 'swipe';
+    }
+  }, { passive: true });
+  st.addEventListener('touchmove', e => {
+    if (!mode) return;
+    if (mode === 'pinch' && e.touches.length === 2) {
+      e.preventDefault();
+      const [ax, ay] = pt(e.touches[0]), [bx, by] = pt(e.touches[1]);
+      const s = Math.min(Math.max(s0 * Math.hypot(ax - bx, ay - by) / d0, 1), 6);
+      const mx = (ax + bx) / 2, my = (ay + by) / 2;
+      setZ(s, mx - ix * s, my - iy * s);
+    } else if (e.touches.length === 1) {
+      const [x, y] = pt(e.touches[0]);
+      if (Math.hypot(x - x0, y - y0) > 8) moved = true;
+      if (mode === 'pan') { e.preventDefault(); setZ(zs, zx0 + x - x0, zy0 + y - y0); }
+      else if (oneP && !oneP.video) $('oImg').style.transform = `translateX(${x - x0}px)`;   // スワイプ中は横にずらす
+    }
+  }, { passive: false });
+  st.addEventListener('touchend', e => {
+    if ((mode === 'swipe' || mode === 'pan') && e.changedTouches.length && oneP) {
+      const [x, y] = pt(e.changedTouches[0]), dx = x - x0, dy = y - y0;
+      if (mode === 'swipe') {
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) { goOne(dx < 0 ? 1 : -1); mode = null; return; }
+        if (!oneP.video) setZ(1, 0, 0);   // 少しだけずらした場合は元に戻す
+      }
+      // ダブルタップで 1倍 ⇔ 2.5倍
+      if (!moved && !oneP.video) {
+        const now = Date.now();
+        if (now - lastTap < 300) {
+          if (zs > 1) setZ(1, 0, 0);
+          else setZ(2.5, x - x * 2.5, y - y * 2.5);
+          lastTap = 0;
+        } else lastTap = now;
+      }
+    }
+    if (e.touches.length === 0) mode = null;
+    else if (e.touches.length === 1) { [x0, y0] = pt(e.touches[0]); zx0 = zx; zy0 = zy; mode = zs > 1 ? 'pan' : 'swipe'; }
+  });
+})();
 
 // ---- ボタン ----
 $('bStart').onclick = startCamera;
