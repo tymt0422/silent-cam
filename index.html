@@ -213,19 +213,17 @@ function grab() {
   let out = cv;
   if (portrait && segmenter) {
     try {
-      const m = segment(cv);
-      if (m) {
-        out = shotOut;
-        composite(cv, w, h, m, out, Math.round(w * BLUR[portrait]), shotBufs);
-      }
+      if (portraitFrame(cv, w, h, 1024, shotOut, shotBufs, null)) out = shotOut;
     } catch (e) { console.error(e); }
   }
   return new Promise(res => out.toBlob(b => res(b), 'image/jpeg', 0.95));
 }
 
 // ---- ポートレート風（AIで人物を切り抜き、背景をぼかす） ----
-const BLUR = { 1: 0.012, 2: 0.025 };          // 画像の幅に対するぼかしの強さ（弱・強）
-let portrait = 0, segmenter = null, loadingSeg = false, lastTs = 0, pvBusy = false;
+const BLUR = { 1: 0.007, 2: 0.014 };          // 画像の幅に対するぼかしの強さ（弱・強）
+let portrait = 0, segmenter = null, multiClass = false, loadingSeg = false, lastTs = 0, pvBusy = false;
+const pvPrev = {};
+const MODELS = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/';
 const shotOut = document.createElement('canvas');
 const shotBufs = {}, pvBufs = {};
 const pvSmall = document.createElement('canvas');
@@ -238,15 +236,23 @@ async function loadSegmenter() {
   try {
     const { FilesetResolver, ImageSegmenter } = await import(VISION + '/vision_bundle.mjs');
     const files = await FilesetResolver.forVisionTasks(VISION + '/wasm');
-    const opts = delegate => ({
-      baseOptions: {
-        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite',
-        delegate
-      },
+    const opts = (model, delegate) => ({
+      baseOptions: { modelAssetPath: MODELS + model, delegate },
       runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false
     });
-    try { segmenter = await ImageSegmenter.createFromOptions(files, opts('GPU')); }
-    catch (e) { segmenter = await ImageSegmenter.createFromOptions(files, opts('CPU')); }
+    // 髪・体・服まで見分ける高精度モデルを優先。だめなら軽いモデル
+    const tries = [
+      ['selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite', 'GPU', true],
+      ['selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite', 'CPU', true],
+      ['selfie_segmenter/float16/latest/selfie_segmenter.tflite', 'GPU', false],
+      ['selfie_segmenter/float16/latest/selfie_segmenter.tflite', 'CPU', false]
+    ];
+    let lastErr;
+    for (const [model, dlg, multi] of tries) {
+      try { segmenter = await ImageSegmenter.createFromOptions(files, opts(model, dlg)); multiClass = multi; break; }
+      catch (e) { lastErr = e; }
+    }
+    if (!segmenter) throw lastErr;
     toast('ポートレート 準備完了');
     startLoop();
   } catch (e) {
@@ -257,15 +263,78 @@ async function loadSegmenter() {
   loadingSeg = false;
 }
 
-// 人物らしさ(0〜1)のマスクを返す
+// 人物らしさ(0〜1)のマスクを返す（src と同じ大きさ）
 function segment(src) {
   let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
   const r = segmenter.segmentForVideo(src, ts);
   const mask = r.confidenceMasks && r.confidenceMasks[0];
   if (!mask) { r.close && r.close(); return null; }
-  const out = { data: mask.getAsFloat32Array().slice(), w: mask.width, h: mask.height };
+  const raw = mask.getAsFloat32Array(), n = raw.length, data = new Float32Array(n);
+  // 多クラスモデルは 0番 = 背景 なので反転して「人物らしさ」にする
+  if (multiClass) for (let i = 0; i < n; i++) data[i] = 1 - raw[i];
+  else data.set(raw);
+  const out = { data, w: mask.width, h: mask.height };
   r.close ? r.close() : r.confidenceMasks.forEach(m => m.close());
   return out;
+}
+
+// 箱型の平均（横→縦の2回、端は数で割って補正）
+function boxMean(src, w, h, r, tmp, dst) {
+  for (let y = 0; y < h; y++) {
+    const row = y * w; let s = 0, c = 0;
+    for (let x = 0; x <= r && x < w; x++) { s += src[row + x]; c++; }
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = s / c;
+      const add = x + r + 1, rem = x - r;
+      if (add < w) { s += src[row + add]; c++; }
+      if (rem >= 0) { s -= src[row + rem]; c--; }
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0, c = 0;
+    for (let y = 0; y <= r && y < h; y++) { s += tmp[y * w + x]; c++; }
+    for (let y = 0; y < h; y++) {
+      dst[y * w + x] = s / c;
+      const add = y + r + 1, rem = y - r;
+      if (add < h) { s += tmp[add * w + x]; c++; }
+      if (rem >= 0) { s -= tmp[rem * w + x]; c--; }
+    }
+  }
+}
+
+// ガイデッドフィルタ：AIの粗いマスクを、写真の輪郭（髪・服の境目）に沿わせる
+function refineMask(guideCanvas, m, store) {
+  const w = m.w, h = m.h, n = w * h;
+  if (!store.gf || store.gf.n !== n) {
+    const f = () => new Float32Array(n);
+    store.gf = { n, I: f(), II: f(), Ip: f(), mI: f(), mp: f(), mII: f(), mIp: f(), a: f(), b: f(), tmp: f(), q: f() };
+  }
+  const g = store.gf;
+  const px = guideCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const p = m.data;
+  for (let i = 0; i < n; i++) {
+    const v = (px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114) / 255;
+    g.I[i] = v; g.II[i] = v * v; g.Ip[i] = v * p[i];
+  }
+  const r = Math.max(2, Math.round(Math.min(w, h) / 90)), eps = 0.0008;
+  boxMean(g.I, w, h, r, g.tmp, g.mI);
+  boxMean(p, w, h, r, g.tmp, g.mp);
+  boxMean(g.II, w, h, r, g.tmp, g.mII);
+  boxMean(g.Ip, w, h, r, g.tmp, g.mIp);
+  for (let i = 0; i < n; i++) {
+    const varI = g.mII[i] - g.mI[i] * g.mI[i];
+    const cov = g.mIp[i] - g.mI[i] * g.mp[i];
+    g.a[i] = cov / (varI + eps);
+    g.b[i] = g.mp[i] - g.a[i] * g.mI[i];
+  }
+  boxMean(g.a, w, h, r, g.tmp, g.mII);   // 使い終わった配列を再利用
+  boxMean(g.b, w, h, r, g.tmp, g.mIp);
+  const q = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = g.mII[i] * g.I[i] + g.mIp[i];
+    q[i] = v < 0 ? 0 : v > 1 ? 1 : v;
+  }
+  return { data: q, w, h };
 }
 
 function buf(store, key, w, h) {
@@ -274,42 +343,77 @@ function buf(store, key, w, h) {
   return c;
 }
 
+const smooth = (e0, e1, x) => { let t = (x - e0) / (e1 - e0); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+
+// マスク配列をアルファだけのキャンバスにする
+function maskCanvas(store, key, m, e0, e1) {
+  const c = buf(store, key, m.w, m.h), x = c.getContext('2d');
+  const id = x.createImageData(m.w, m.h), d = id.data;
+  for (let i = 0; i < m.data.length; i++) d[i * 4 + 3] = smooth(e0, e1, m.data[i]) * 255;
+  x.putImageData(id, 0, 0);
+  return c;
+}
+
 // src を out に描く：背景はぼかし、人物はくっきり
 function composite(src, w, h, m, out, blurPx, store) {
   if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
   const o = out.getContext('2d');
-  // 1) ぼかした背景
+  o.imageSmoothingQuality = 'high';
+  const keep = maskCanvas(store, 'keep', m, 0.35, 0.65);   // 人物として残す部分
+  const pad = blurPx * 2;
   if (filterOK) {
+    // 人物を抜いた背景だけをぼかす → 人物の色が背景ににじむ「後光」を防ぐ
+    const cut = maskCanvas(store, 'cut', m, 0.08, 0.35);   // 人物＋少し外側
+    const bg = buf(store, 'bg', w, h), bx = bg.getContext('2d');
+    bx.globalCompositeOperation = 'source-over';
+    bx.clearRect(0, 0, w, h);
+    bx.drawImage(src, 0, 0, w, h);
+    bx.globalCompositeOperation = 'destination-out';
+    bx.imageSmoothingQuality = 'high';
+    bx.drawImage(cut, 0, 0, w, h);
+    bx.globalCompositeOperation = 'source-over';
+    // 下地（全体ぼかし）→ その上に背景だけのぼかしを重ねて、人物の跡を背景色で埋める
+    o.filter = `blur(${blurPx * 1.6}px)`;
+    o.drawImage(src, -pad, -pad, w + pad * 2, h + pad * 2);
     o.filter = `blur(${blurPx}px)`;
-    o.drawImage(src, -blurPx * 2, -blurPx * 2, w + blurPx * 4, h + blurPx * 4);
+    for (let k = 0; k < 3; k++) o.drawImage(bg, -pad, -pad, w + pad * 2, h + pad * 2);
     o.filter = 'none';
   } else {
-    const s = Math.max(4, blurPx / 2);
+    const s = Math.max(3, blurPx / 2);
     const t = buf(store, 'tiny', Math.max(1, Math.round(w / s)), Math.max(1, Math.round(h / s)));
     const tc = t.getContext('2d'); tc.imageSmoothingQuality = 'high';
     tc.drawImage(src, 0, 0, t.width, t.height);
-    o.imageSmoothingQuality = 'high'; o.drawImage(t, 0, 0, w, h);
+    o.drawImage(t, 0, 0, w, h);
   }
-  // 2) マスク画像（人物ほど不透明）
-  const mc = buf(store, 'mask', m.w, m.h), mx = mc.getContext('2d');
-  const id = mx.createImageData(m.w, m.h), d = id.data;
-  for (let i = 0; i < m.data.length; i++) {
-    let a = (m.data[i] - 0.25) / 0.5; a = a < 0 ? 0 : a > 1 ? 1 : a;
-    d[i * 4 + 3] = a * 255;
-  }
-  mx.putImageData(id, 0, 0);
-  // 3) くっきりした人物を切り抜いて重ねる
+  // くっきりした人物を切り抜いて重ねる
   const pc = buf(store, 'person', w, h), px = pc.getContext('2d');
   px.globalCompositeOperation = 'source-over';
   px.clearRect(0, 0, w, h);
   px.drawImage(src, 0, 0, w, h);
   px.globalCompositeOperation = 'destination-in';
   px.imageSmoothingQuality = 'high';
-  if (filterOK) px.filter = `blur(${Math.max(1, Math.round(w / 400))}px)`;   // 境目をなめらかに
-  px.drawImage(mc, 0, 0, w, h);
+  if (filterOK) px.filter = `blur(${Math.max(0.5, w / 1200)}px)`;   // 境目をごくわずかになじませる
+  px.drawImage(keep, 0, 0, w, h);
   px.filter = 'none';
   px.globalCompositeOperation = 'source-over';
   o.drawImage(pc, 0, 0);
+}
+
+// 1枚分の処理：縮小してAI → 輪郭合わせ → 合成
+function portraitFrame(src, w, h, segW, out, store, prev) {
+  const sw = Math.min(segW, w), sh = Math.round(sw * h / w);
+  const small = buf(store, 'seg', sw, sh);
+  small.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, sw, sh);
+  const raw = segment(small);
+  if (!raw) return false;
+  let m = refineMask(small, raw, store);
+  if (prev) {   // プレビューのちらつき防止（前のコマと平均）
+    if (prev.m && prev.m.data.length === m.data.length)
+      for (let i = 0; i < m.data.length; i++) m.data[i] = m.data[i] * 0.6 + prev.m.data[i] * 0.4;
+    prev.m = m;
+  }
+  composite(src, w, h, m, out, Math.max(1, Math.round(w * BLUR[portrait])), store);
+  return true;
 }
 
 // 画面のプレビュー（軽くするため縮小して処理）
@@ -320,11 +424,10 @@ function previewLoop() {
   if (!pvBusy && video.videoWidth) {
     pvBusy = true;
     try {
-      const W = 540, H = Math.round(W * video.videoHeight / video.videoWidth);
+      const W = 640, H = Math.round(W * video.videoHeight / video.videoWidth);
       if (pvSmall.width !== W || pvSmall.height !== H) { pvSmall.width = W; pvSmall.height = H; }
       pvSmall.getContext('2d').drawImage(video, 0, 0, W, H);
-      const m = segment(pvSmall);
-      if (m) composite(pvSmall, W, H, m, $('pv'), Math.round(W * BLUR[portrait]), pvBufs);
+      portraitFrame(pvSmall, W, H, 288, $('pv'), pvBufs, pvPrev);
     } catch (e) { console.error(e); }
     pvBusy = false;
   }
