@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- C: 夜空グラデーションにシャッターボタンと三日月（静けさ） -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b2a8c"/><stop offset="1" stop-color="#0d1b4a"/>
+    </linearGradient>
+    <mask id="moon"><rect width="1024" height="1024" fill="#fff"/><circle cx="566" cy="452" r="150" fill="#000"/></mask>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g fill="#fff" opacity=".8">
+    <circle cx="210" cy="230" r="9"/><circle cx="820" cy="210" r="7"/><circle cx="860" cy="760" r="8"/>
+    <circle cx="170" cy="780" r="6"/><circle cx="300" cy="140" r="5"/><circle cx="760" cy="120" r="5"/>
+  </g>
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#fff" stroke-width="40"/>
+  <circle cx="512" cy="512" r="236" fill="#fff" opacity=".12"/>
+  <circle cx="490" cy="530" r="170" fill="#ffd60a" mask="url(#moon)"/>
+</svg>

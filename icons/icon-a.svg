@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- A: 黒地に白いカメラ＋黄色の消音マーク -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0b0b0c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g fill="none" stroke="#fff" stroke-width="44" stroke-linejoin="round">
+    <path d="M232 352h118l44-70h236l44 70h118a40 40 0 0 1 40 40v330a40 40 0 0 1-40 40H232a40 40 0 0 1-40-40V392a40 40 0 0 1 40-40z"/>
+    <circle cx="512" cy="550" r="132"/>
+  </g>
+  <circle cx="512" cy="550" r="64" fill="#fff"/>
+  <!-- 消音バッジ -->
+  <circle cx="770" cy="770" r="150" fill="#ffd60a" stroke="#0b0b0c" stroke-width="28"/>
+  <path d="M700 735h38l52-46v162l-52-46h-38z" fill="#0b0b0c"/>
+  <path d="M822 740l60 60M882 740l-60 60" stroke="#0b0b0c" stroke-width="22" stroke-linecap="round"/>
+</svg>

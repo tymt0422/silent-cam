@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- B: 黄色地にシャッター羽根のレンズ（アプリのシャッター色） -->
+  <rect width="1024" height="1024" fill="#ffd60a"/>
+  <circle cx="512" cy="512" r="330" fill="#1c1c1e"/>
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#3a3a3c" stroke-width="12"/>
+  <g transform="translate(512 512)">
+    <g fill="#2c2c2e" stroke="#1c1c1e" stroke-width="10">
+      <path d="M0 -270 A270 270 0 0 1 233.8 -135 L60 -34.6 L0 -69.3 Z"/>
+      <path d="M0 -270 A270 270 0 0 1 233.8 -135 L60 -34.6 L0 -69.3 Z" transform="rotate(60)"/>
+      <path d="M0 -270 A270 270 0 0 1 233.8 -135 L60 -34.6 L0 -69.3 Z" transform="rotate(120)"/>
+      <path d="M0 -270 A270 270 0 0 1 233.8 -135 L60 -34.6 L0 -69.3 Z" transform="rotate(180)"/>
+      <path d="M0 -270 A270 270 0 0 1 233.8 -135 L60 -34.6 L0 -69.3 Z" transform="rotate(240)"/>
+      <path d="M0 -270 A270 270 0 0 1 233.8 -135 L60 -34.6 L0 -69.3 Z" transform="rotate(300)"/>
+    </g>
+    <circle r="70" fill="#0a0a0a"/>
+    <circle cx="-22" cy="-24" r="16" fill="#fff" opacity=".7"/>
+  </g>
+  <!-- 「しーっ」の点3つ -->
+  <g fill="#1c1c1e">
+    <circle cx="830" cy="200" r="20"/><circle cx="882" cy="160" r="15"/><circle cx="924" cy="128" r="11"/>
+  </g>
+</svg>

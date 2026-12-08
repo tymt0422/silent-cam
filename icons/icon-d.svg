@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- D: 白地にレンズと、斜線で消した音の波 -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9ecef"/>
+    </linearGradient>
+    <radialGradient id="lens" cx=".38" cy=".35" r=".75">
+      <stop offset="0" stop-color="#4c6ef5"/><stop offset=".45" stop-color="#1b2a6b"/><stop offset="1" stop-color="#05070f"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <!-- 音の波（左右） -->
+  <g fill="none" stroke="#adb5bd" stroke-width="34" stroke-linecap="round">
+    <path d="M232 392a170 170 0 0 0 0 240"/><path d="M152 322a280 280 0 0 0 0 380"/>
+    <path d="M792 392a170 170 0 0 1 0 240"/><path d="M872 322a280 280 0 0 1 0 380"/>
+  </g>
+  <circle cx="512" cy="512" r="220" fill="#1c1c1e"/>
+  <circle cx="512" cy="512" r="168" fill="url(#lens)"/>
+  <circle cx="460" cy="456" r="36" fill="#fff" opacity=".55"/>
+  <!-- 消音の斜線 -->
+  <path d="M170 170L854 854" stroke="#ff3b30" stroke-width="56" stroke-linecap="round"/></svg>
